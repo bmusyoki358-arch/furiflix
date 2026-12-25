@@ -1,0 +1,107 @@
+{% extends "base.html" %}{% block title %}{{ item.title }} · ZuriFlix
+<style>
+.zf-video-stage{position:relative;min-height:0;display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:12px;padding:clamp(10px,2vw,24px);background:#050508;border:1px solid #292934;border-radius:18px;transition:all .2s ease}
+.zf-screen-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;color:#aaa;font-size:11px;letter-spacing:.12em;font-weight:800}
+.zf-screen-actions{display:flex;gap:8px;align-items:center}
+.zf-screen-btn{border:1px solid #444451;background:#22222d;color:#fff;border-radius:9px;padding:9px 13px;cursor:pointer;font-weight:700;font-size:13px}
+.zf-screen-btn:hover{background:#ed174c;border-color:#ed174c}
+.zf-video-stage .player{width:100%;max-width:100%;max-height:calc(100vh - 150px);aspect-ratio:16/9;object-fit:contain;border-radius:10px;background:#000}
+.zf-video-stage.zf-theatre{width:min(1600px,100%);margin:0 auto;padding:8px;background:#000;border-color:#111}
+.zf-video-stage:fullscreen,.zf-full-player:fullscreen{width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:clamp(12px,2vw,30px);border:0;border-radius:0;background:#030305;overflow:auto}
+.zf-video-stage:fullscreen .player{width:100%;height:calc(100vh - 105px);max-height:none;aspect-ratio:auto;object-fit:contain}
+.zf-video-stage:fullscreen iframe.player{height:calc(100vh - 105px)}
+.zf-full-player:fullscreen{display:grid;place-items:center}
+.zf-full-player:fullscreen .zf-full-inner{max-height:100vh;overflow:auto}
+.zf-full-controls .zf-screen-btn{width:auto;height:auto;border-radius:12px;background:#292934;font-size:16px}
+@media(max-width:650px){.zf-screen-toolbar{align-items:flex-start;flex-direction:column}.zf-screen-actions{width:100%}.zf-screen-actions button{flex:1}.zf-video-stage .player{max-height:65vh}.zf-video-stage:fullscreen .player{height:calc(100vh - 110px)}}
+</style>
+<script>
+(()=>{
+ const stage=document.getElementById('zf-video-stage');
+ const music=document.querySelector('.zf-full-player');
+ const fsButtons=document.querySelectorAll('[data-fullscreen-target]');
+ const fullscreenElement=()=>document.fullscreenElement||document.webkitFullscreenElement||null;
+ async function enter(el){if(!el)return;try{if(el.requestFullscreen)await el.requestFullscreen();else if(el.webkitRequestFullscreen)el.webkitRequestFullscreen();}catch(e){console.warn('Fullscreen is unavailable in this browser',e);}}
+ async function exit(){try{if(document.exitFullscreen)await document.exitFullscreen();else if(document.webkitExitFullscreen)document.webkitExitFullscreen();}catch(e){}}
+ fsButtons.forEach(btn=>btn.addEventListener('click',()=>{const el=btn.dataset.fullscreenTarget==='music'?music:stage;if(fullscreenElement()===el)exit();else enter(el);}));
+ const theatre=document.getElementById('zf-theatre-toggle');if(theatre&&stage)theatre.addEventListener('click',()=>{const on=stage.classList.toggle('zf-theatre');theatre.setAttribute('aria-pressed',String(on));theatre.textContent=on?'▣ Exit theatre':'▣ Theatre';});
+ document.addEventListener('keydown',e=>{if(e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable)return;if(e.key.toLowerCase()==='f'){e.preventDefault();const target=stage||music;if(fullscreenElement())exit();else enter(target);}});
+ document.addEventListener('fullscreenchange',()=>{const active=!!fullscreenElement();fsButtons.forEach(b=>{const el=b.dataset.fullscreenTarget==='music'?music:stage;if(el)b.textContent=active&&fullscreenElement()===el?'⛶ Exit full screen':(b.dataset.fullscreenTarget==='video'?'⛶ Full screen':'⛶');});});
+})();
+</script>
+
+{% endblock %}{% block content %}
+{% set direct_music = item.category == 'music' and item.asset and item.asset.stream_url and item.asset.rights_confirmed %}
+{% set direct_video = item.category != 'music' and item.asset and item.asset.stream_url and item.asset.rights_confirmed %}
+<div class="row" style="justify-content:space-between;margin-bottom:16px"><a class="muted" href="{{ url_for('index') }}">← Back to Explore</a><span class="eyebrow">ZURIFLIX {{ 'MUSIC PLAYER' if item.category=='music' else 'CINEMA PLAYER' }}</span></div>
+{% if item.category == 'music' %}
+  {% if direct_music %}
+  <script type="application/json" id="zf-track-config">{{ {'src':item.asset.stream_url,'title':item.title,'artist':item.creator or 'ZuriFlix Artist','cover':item.poster_url or url_for('static',filename='music-placeholder.svg'),'nextUrl':url_for('api_media_next',media_id=item.id),'autoNext':True,'autoplay':True}|tojson }}</script>
+  <section class="zf-full-player"><div class="zf-full-inner">
+    <img class="zf-album" src="{{ item.poster_url or url_for('static',filename='music-placeholder.svg') }}" alt="{{ item.title }} artwork">
+    <div class="eyebrow" style="margin-top:25px">NOW PLAYING ON ZURIFLIX</div><h1>{{ item.title }}</h1><p class="muted">{{ item.creator }}{% if item.genre %} · {{ item.genre }}{% endif %}</p>
+    <div class="panel" style="max-width:620px;margin:24px auto;background:#ffffff0b"><div class="row" style="justify-content:space-between"><span class="muted" id="zf-full-time">0:00 / 0:00</span><span class="muted">Continuous listening enabled</span></div><input id="zf-full-progress" class="zf-full-progress" type="range" min="0" max="100" value="0" aria-label="Music progress"><div class="zf-full-controls"><button id="zf-full-play" type="button">▶ Play</button><button class="zf-screen-btn" type="button" data-fullscreen-target="music" aria-label="Enter full screen" title="Full screen">⛶</button></div><p id="zf-play-hint" class="muted" style="font-size:12px"></p></div>
+    <p class="zf-player-note">Music continues in the compact player while you explore other ZuriFlix pages. Your browser may require a tap before playback begins.</p>
+  </div></section>
+  {% elif item.youtube_id %}
+  <section class="zf-full-player"><div class="zf-full-inner"><div class="eyebrow">MUSIC VIDEO</div><h1>{{ item.title }}</h1><p class="muted">{{ item.creator }}</p><iframe class="player" style="max-width:1000px;aspect-ratio:16/9" src="https://www.youtube-nocookie.com/embed/{{ item.youtube_id }}?rel=0&amp;autoplay={{ 1 if request.args.get('autoplay')=='1' else 0 }}" title="{{ item.title }}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe><p class="zf-player-note">This title uses the official YouTube player. Background playback and navigation continuity depend on YouTube's player and device restrictions.</p></div></section>
+  {% else %}<div class="empty"><h2>Audio source unavailable</h2><p>This title needs a rights-confirmed audio stream before it can play.</p></div>{% endif %}
+{% else %}
+  <section class="zf-video-stage" id="zf-video-stage">
+  <div class="zf-screen-toolbar"><span>NOW PLAYING · ZURIFLIX</span><div class="zf-screen-actions"><button type="button" class="zf-screen-btn" id="zf-theatre-toggle" aria-pressed="false" title="Theatre mode">▣ Theatre</button><button type="button" class="zf-screen-btn" data-fullscreen-target="video" title="Full screen" aria-label="Enter full screen">⛶ Full screen</button></div></div>
+  {% if delivery and not can_watch %}<div class="empty"><h2>{% if current_user.is_authenticated %}Upgrade to watch{% else %}Sign in to watch{% endif %}</h2><p>This licensed title requires a {{ delivery.min_plan|title }} plan.</p><a class="btn" href="{{ url_for('plans') }}">View plans</a></div>
+  {% elif delivery and delivery.status == 'ready' and hls_url %}
+    <div style="width:100%;max-width:1200px"><div class="row" style="justify-content:flex-end;margin-bottom:10px"><label class="muted" for="stream-quality">Quality</label><select id="stream-quality" class="field" style="max-width:180px"><option value="720" selected>720p</option><option value="1080">1080p</option><option value="auto">Auto</option></select></div><video id="zuriflix-stream-player" class="player" controls playsinline preload="metadata" poster="{{ item.poster_url }}" {% if request.args.get('autoplay')=='1' %}autoplay{% endif %}></video><label class="muted"><input type="checkbox" id="low-data-mode"> Low-data mode</label></div>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script><script>(()=>{const v=document.getElementById('zuriflix-stream-player'),src={{ hls_url|tojson }},q=document.getElementById('stream-quality'),low=document.getElementById('low-data-mode');const boot=()=>window.ZuriDelivery.attach(v,{{ item.id }},src,q);if(window.ZuriDelivery)boot();else window.addEventListener('load',boot,{once:true});low.addEventListener('change',()=>{q.value=low.checked?'720':'auto';q.dispatchEvent(new Event('change'));});if({{ 'true' if request.args.get('autoplay')=='1' else 'false' }})v.play().catch(()=>{});})();</script>
+  {% elif direct_video %}<video id="zuriflix-direct-player" class="player" controls playsinline preload="metadata" poster="{{ item.poster_url }}" {% if request.args.get('autoplay')=='1' %}autoplay{% endif %}></video><script>(()=>{const v=document.getElementById('zuriflix-direct-player');const boot=()=>window.ZuriDelivery.attach(v,{{ item.id }},{{ item.asset.stream_url|tojson }},null);if(window.ZuriDelivery)boot();else window.addEventListener('load',boot,{once:true});})();</script>
+  {% elif delivery and delivery.status in ['awaiting_upload','queued','downloading','processing','ready'] %}<div class="empty"><h2>Preparing your stream</h2><p>{{ '%.0f'|format(delivery.pct_complete or 0) }}% complete. Please check again shortly.</p></div>
+  {% elif delivery and delivery.status=='error' %}<div class="empty"><h2>Stream processing needs attention</h2><p>Our content team needs to review this stream.</p></div>
+  {% else %}<iframe id="zuriflix-youtube-player" class="player" src="https://www.youtube-nocookie.com/embed/{{ item.youtube_id }}?rel=0&amp;enablejsapi=1&amp;autoplay={{ 1 if request.args.get('autoplay')=='1' else 0 }}" title="{{ item.title }}" allow="autoplay; encrypted-media; picture-in-picture" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe><p class="zf-player-note">Official YouTube player. Source playback restrictions apply.</p>{% endif %}
+  </section>
+  <div class="zf-video-meta"><p class="zf-player-note">Tip: press F for full screen, Esc to exit, and use the player controls to seek or adjust volume.</p><h1>{{ item.title }}</h1><p class="muted">{{ item.creator }} · {{ item.genre }}</p></div>
+{% endif %}
+{% if playback_error %}<p class="flash warning">{{ playback_error }}</p>{% endif %}
+<p>{{ item.description }}</p><small class="muted">{{ item.license_note }}</small>
+<div class="next-controls"><label><input type="checkbox" id="autoplay-next" checked> Automatically play next title</label><span id="next-status" class="muted">Next recommendation will be selected from your catalogue.</span></div>
+{% if current_user.is_authenticated %}<div class="row" style="margin:16px 0"><form method="post" action="{{ url_for('create_watch_party',media_id=item.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn secondary">Create watch party</button></form><form method="post" action="{{ url_for('toggle_watchlist',media_id=item.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn secondary">＋ My List</button></form></div>{% endif %}
+{% if current_user.is_authenticated and item.asset and item.asset.download_url and item.asset.download_enabled and item.asset.rights_confirmed %}<p><a class="btn" href="{{ url_for('download_media',media_id=item.id) }}">↓ Download authorised copy</a></p>{% endif %}
+{% if related %}<section class="shelf"><h2>Recommended next</h2><div class="rail">{% for rec in related %}<article class="rail-card"><a href="{{ url_for('media_detail',media_id=rec.id) }}"><img class="rail-poster" src="{{ rec.poster_url or ('https://i.ytimg.com/vi/'+rec.youtube_id+'/hqdefault.jpg') }}" alt="" loading="lazy"><div class="rail-meta"><h3>{{ rec.title }}</h3><p>{{ rec.creator }} · {{ rec.genre }}</p><span class="play-label">▶ Play</span></div></a></article>{% endfor %}</div></section>{% endif %}
+<h2>Community comments</h2>{% if current_user.is_authenticated %}<form method="post" action="{{ url_for('add_comment',media_id=item.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><textarea class="field" name="body" maxlength="500" required placeholder="Share a respectful comment"></textarea><button class="btn" style="margin-top:8px">Post comment</button></form>{% else %}<p class="muted"><a href="{{ url_for('login') }}">Sign in</a> to comment.</p>{% endif %}
+{% for c in comments %}<div class="panel"><b>{{ c.user.name }}</b><p>{{ c.body }}</p><small class="muted">{{ c.created_at.strftime('%d %b %Y') }}</small></div>{% else %}<p class="muted">No comments yet.</p>{% endfor %}
+<style>.next-controls{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;border-top:1px solid #30303c;margin-top:18px;padding-top:15px;font-size:13px}.shelf{margin:28px 0}.rail{display:flex;gap:13px;overflow-x:auto;padding-bottom:12px}.rail-card{flex:0 0 175px;background:#17171f;border:1px solid #30303c;border-radius:11px;overflow:hidden}.rail-poster{width:100%;aspect-ratio:16/10;object-fit:cover}.rail-meta{padding:10px}.rail-meta h3{font-size:13px;margin:0 0 5px}.rail-meta p{font-size:11px;color:#aaa;margin:0 0 7px}.play-label{font-size:11px;color:#ff6a91}</style>
+<script>
+(()=>{const toggle=document.getElementById('autoplay-next'),status=document.getElementById('next-status');const api={{ url_for('api_media_next',media_id=item.id)|tojson }};let next=null;async function getNext(){try{const r=await fetch(api);const d=await r.json();next=d.next;if(status)status.textContent=next?'Up next: '+next.title:'No more titles in this category yet.';}catch(e){if(status)status.textContent='Next title unavailable.';}}async function advance(){if(!toggle||!toggle.checked)return;await getNext();if(next){const url=next.url+'?autoplay=1';if(window.ZuriNavigate)window.ZuriNavigate(url);else location.assign(url);}}if(toggle&&window.ZuriPlayer)toggle.addEventListener('change',()=>window.ZuriPlayer.setAutoNext(toggle.checked));const video=document.querySelector('video');if(video){video.addEventListener('ended',advance);if({{ 'true' if request.args.get('autoplay')=='1' else 'false' }})video.play().catch(()=>{});}const yt=document.getElementById('zuriflix-youtube-player');if(yt){const tag=document.createElement('script');tag.src='https://www.youtube.com/iframe_api';document.head.appendChild(tag);window.onYouTubeIframeAPIReady=()=>{if(window.YT&&YT.Player)new YT.Player('zuriflix-youtube-player',{events:{onStateChange:e=>{if(e.data===0)advance();}}});};}getNext();})();
+</script>
+
+<style>
+.zf-video-stage{position:relative;min-height:0;display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:12px;padding:clamp(10px,2vw,24px);background:#050508;border:1px solid #292934;border-radius:18px;transition:all .2s ease}
+.zf-screen-toolbar{display:flex;justify-content:space-between;align-items:center;gap:12px;color:#aaa;font-size:11px;letter-spacing:.12em;font-weight:800}
+.zf-screen-actions{display:flex;gap:8px;align-items:center}
+.zf-screen-btn{border:1px solid #444451;background:#22222d;color:#fff;border-radius:9px;padding:9px 13px;cursor:pointer;font-weight:700;font-size:13px}
+.zf-screen-btn:hover{background:#ed174c;border-color:#ed174c}
+.zf-video-stage .player{width:100%;max-width:100%;max-height:calc(100vh - 150px);aspect-ratio:16/9;object-fit:contain;border-radius:10px;background:#000}
+.zf-video-stage.zf-theatre{width:min(1600px,100%);margin:0 auto;padding:8px;background:#000;border-color:#111}
+.zf-video-stage:fullscreen,.zf-full-player:fullscreen{width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:clamp(12px,2vw,30px);border:0;border-radius:0;background:#030305;overflow:auto}
+.zf-video-stage:fullscreen .player{width:100%;height:calc(100vh - 105px);max-height:none;aspect-ratio:auto;object-fit:contain}
+.zf-video-stage:fullscreen iframe.player{height:calc(100vh - 105px)}
+.zf-full-player:fullscreen{display:grid;place-items:center}
+.zf-full-player:fullscreen .zf-full-inner{max-height:100vh;overflow:auto}
+.zf-full-controls .zf-screen-btn{width:auto;height:auto;border-radius:12px;background:#292934;font-size:16px}
+@media(max-width:650px){.zf-screen-toolbar{align-items:flex-start;flex-direction:column}.zf-screen-actions{width:100%}.zf-screen-actions button{flex:1}.zf-video-stage .player{max-height:65vh}.zf-video-stage:fullscreen .player{height:calc(100vh - 110px)}}
+</style>
+<script>
+(()=>{
+ const stage=document.getElementById('zf-video-stage');
+ const music=document.querySelector('.zf-full-player');
+ const fsButtons=document.querySelectorAll('[data-fullscreen-target]');
+ const fullscreenElement=()=>document.fullscreenElement||document.webkitFullscreenElement||null;
+ async function enter(el){if(!el)return;try{if(el.requestFullscreen)await el.requestFullscreen();else if(el.webkitRequestFullscreen)el.webkitRequestFullscreen();}catch(e){console.warn('Fullscreen is unavailable in this browser',e);}}
+ async function exit(){try{if(document.exitFullscreen)await document.exitFullscreen();else if(document.webkitExitFullscreen)document.webkitExitFullscreen();}catch(e){}}
+ fsButtons.forEach(btn=>btn.addEventListener('click',()=>{const el=btn.dataset.fullscreenTarget==='music'?music:stage;if(fullscreenElement()===el)exit();else enter(el);}));
+ const theatre=document.getElementById('zf-theatre-toggle');if(theatre&&stage)theatre.addEventListener('click',()=>{const on=stage.classList.toggle('zf-theatre');theatre.setAttribute('aria-pressed',String(on));theatre.textContent=on?'▣ Exit theatre':'▣ Theatre';});
+ document.addEventListener('keydown',e=>{if(e.defaultPrevented||e.altKey||e.ctrlKey||e.metaKey||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable)return;if(e.key.toLowerCase()==='f'){e.preventDefault();const target=stage||music;if(fullscreenElement())exit();else enter(target);}});
+ document.addEventListener('fullscreenchange',()=>{const active=!!fullscreenElement();fsButtons.forEach(b=>{const el=b.dataset.fullscreenTarget==='music'?music:stage;if(el)b.textContent=active&&fullscreenElement()===el?'⛶ Exit full screen':(b.dataset.fullscreenTarget==='video'?'⛶ Full screen':'⛶');});});
+})();
+</script>
+
+{% endblock %}

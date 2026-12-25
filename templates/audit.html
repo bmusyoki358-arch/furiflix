@@ -1,0 +1,7 @@
+{% extends "base.html" %}{% block content %}
+<h1>Security and admin audit log</h1>
+<p class="muted">Recent administrative changes and platform workflow events. Network addresses are not displayed; a keyed hash is retained for operational correlation.</p>
+<div class="panel"><div style="overflow-x:auto"><table><tr><th>Time (UTC)</th><th>Actor ID</th><th>Action</th><th>Target</th><th>Target ID</th></tr>
+{% for event in events %}<tr><td>{{ event.created_at.strftime('%Y-%m-%d %H:%M:%S') }}</td><td>{{ event.actor_user_id or 'System' }}</td><td>{{ event.action }}</td><td>{{ event.target_type }}</td><td>{{ event.target_id }}</td></tr>{% else %}<tr><td colspan="5">No audit events recorded yet.</td></tr>{% endfor %}
+</table></div></div>
+{% endblock %}
