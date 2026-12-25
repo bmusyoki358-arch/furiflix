@@ -1,0 +1,16 @@
+.env
+.env.*.local
+*.db
+*.sqlite
+*.sqlite3
+backups/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.gradle/
+local.properties
+**/build/
+*.jks
+*.keystore
